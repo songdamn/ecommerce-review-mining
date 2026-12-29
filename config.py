@@ -50,5 +50,9 @@ LLM_MODEL = os.getenv("LLM_MODEL", "deepseek-chat")
 NEG_LABEL = 0
 POS_LABEL = 1
 
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-FIG_DIR.mkdir(parents=True, exist_ok=True)
+try:
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    FIG_DIR.mkdir(parents=True, exist_ok=True)
+except OSError:
+    # 云端只读文件系统等场景下忽略，不影响读取已有结果
+    pass

@@ -1,6 +1,6 @@
 # 电商评论大规模情感与主题挖掘决策系统
 
-基于公开中文电商评论数据集（`online_shopping_10_cats.csv`，62,774 条、10 个品类、自带情感标注），完成「清洗 → 情感 → 主题 → 痛点 → 改进建议」全链路，输出面向商家改善产品与服务的决策清单。
+基于公开中文电商评论数据集（`online_shopping_10_cats.csv`，62,774 条、10 个品类、自带情感标注），完成「清洗 → 情感 → 主题 → 痛点 → 改进建议」全链路，并进一步封装为可在线使用的**商家评论诊断工具**：上传评论 CSV/Excel → 自动清洗、情感判定、痛点分析 →（可选）DeepSeek 生成改进建议 → 下载诊断报告与整改清单。
 
 ## 一、目录结构
 
@@ -10,8 +10,10 @@ D:\大数据2实习\
 ├── 需求文档.md                    # 需求文档
 ├── config.py                     # 全局配置（路径/模型/API Key）
 ├── main.py                       # 主入口，一键跑通分析流程
-├── app.py                        # Streamlit 可视化看板
-├── requirements.txt              # Python 依赖
+├── app.py                        # Streamlit 应用（页签1 离线成果看板 / 页签2 上传评论诊断）
+├── requirements.txt              # 云端轻量依赖（看板 + 上传诊断，不含 torch/BERTopic）
+├── requirements-full.txt         # 本地离线流水线完整依赖（含 BERTopic/sentence-transformers）
+├── examples/sample_reviews.csv   # 示例上传文件（240 条评论，cat + review 两列）
 ├── src/
 │   ├── clean.py                  # F1 清洗 + 清洗报告
 │   ├── sentiment.py              # F2 情感分析 + 准确率评估
@@ -19,7 +21,8 @@ D:\大数据2实习\
 │   ├── topic.py                  # F3 BERTopic 主题建模
 │   ├── analysis.py               # M2 痛点决策分析 v2（多维影响分 + 决策矩阵 + 证据）
 │   ├── topic_compare.py          # M3 主题模型对比（BERTopic vs LDA）
-│   └── advise.py                 # F5 LLM 改进建议（可选）
+│   ├── advise.py                 # F5 LLM 改进建议（可选）
+│   └── diagnose.py               # 方案 A 轻量诊断模块（上传评论 → 情感/痛点/建议/报告）
 ├── data/processed/cleaned.csv    # 清洗后数据（运行生成）
 ├── output/                       # 各阶段结果 csv/json（运行生成）
 └── figures/                      # 结果图表 png（运行生成）
@@ -41,6 +44,10 @@ python -m venv .venv
 
 ### 2. 安装依赖
 ```bash
+# 本地完整离线流水线（清洗 / 情感 / 模型对比 / BERTopic / 图表）
+pip install -r requirements-full.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+
+# 仅运行 Streamlit 看板与上传评论诊断（轻量，不含 torch/BERTopic；云端部署自动使用此文件）
 pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
 ```
 
@@ -83,7 +90,7 @@ python src/analysis.py        # M2 痛点决策 v2（首次含 snownlp 负面强
 python src/topic_compare.py   # M3 主题模型对比
 python src/advise.py          # 可选：LLM 改进建议
 
-# 启动可视化看板
+# 启动可视化看板（含「离线研究成果看板」与「上传评论诊断」两个页签）
 streamlit run app.py
 ```
 
@@ -139,7 +146,39 @@ LDA 覆盖全部文档、一致性略高。两者一致性接近，本系统选 
 - 实测：8 条建议，**引用校验 16/16 通过（100%）**；看板底部展示校验通过率与完整报告
 - 配置：项目根目录 `.env` 中放 `LLM_API_KEY`（已在 `.gitignore` 中排除），或使用环境变量
 
-## 七、待办（后续迭代）
-- [ ] 按 `需求文档.md` 更新字段与分析口径
-- [ ] M5 看板交互增强（品类筛选、问答）
+## 七、方案 A：在线商家评论诊断工具与云端部署
+
+### 1. 功能说明（`src/diagnose.py` + `app.py` 页签「上传评论诊断」）
+- **上传文件**：支持 CSV（自动兼容 UTF-8 / UTF-8-SIG / GB18030）与 XLSX；自动识别 `review/评论/评价/内容` 等评论列与 `cat/品类`、`label/情感标签` 可选列，也可在页面上手动选择。
+- **轻量处理链路**：清洗去空去重 → snownlp 逐条情感打分（负评率、平均情感分；若上传了 label 则附带一致率校验）→ 关键词痛点维度匹配（质量做工、描述不符、物流配送、客服售后、价格促销、包装赠品、气味异物、使用效果、耐用性、新鲜度保质期）→ jieba + TF-IDF 提取差评高频词（1–2 元词组）。
+- **影响分与优先级**：影响分 = 负评数 × 负面强度 × 品类权重，按最高分归一化到 0–100；≥60 为高优先级（7 天内）、≥30 为中（30 天内）、其余低（持续观察）。未命中词典的负评单列为「未归类负评」并给出高频词，不参与排序以免掩盖具体问题。
+- **DeepSeek 改进建议（可选）**：配置 `LLM_API_KEY` 后，基于各维度统计与真实差评证据生成「问题 / 影响 / 建议措施 / 优先级 / 整改时限」，并逐字校验 `evidence_quotes` 是否为对应维度证据原文子串，未通过则剔除（示例文件实测 20/20 通过，100%）。未配置或调用失败时自动回退为内置整改模板，不影响诊断。
+- **可下载结果**：诊断报告（Markdown）、整改清单（CSV，含优先级/时限/整改措施/完成状态/验证方式，可用 Excel 打开跟踪）、逐条情感明细（CSV）。
+- **隐私与边界**：上传数据仅在会话内存中处理，不写入服务器磁盘；单次最多分析 5000 条；情感与关键词规则方法的局限见报告「方法与局限」。不依赖 torch / BERTopic / text2vec，免费实例即可运行。
+
+### 2. 在线 Demo 部署（Streamlit Community Cloud）
+1. 确认代码已推送到 GitHub 公开仓库 `https://github.com/songdamn/ecommerce-review-mining`（`.env` 已被 `.gitignore` 排除，不会被上传）。
+2. 打开 https://share.streamlit.io/ 用 GitHub 账号登录 → **Create app** → 选择 **Deploy a public app from GitHub**。
+3. 填写：Repository = `songdamn/ecommerce-review-mining`；Branch = `main`；Main file path = `app.py`（App URL 可自定义）。
+4. 点 **Advanced settings** → Python version 选 `3.11`（或 `3.12`）；在 **Secrets** 中粘贴（TOML 格式，仅存于云端，不进入仓库）：
+   ```toml
+   LLM_API_KEY = "sk-你的DeepSeek_Key"
+   LLM_BASE_URL = "https://api.deepseek.com"
+   LLM_MODEL = "deepseek-chat"
+   ```
+5. 点击 **Deploy**，等待构建完成（依赖仅 `requirements.txt` 中的轻量包，通常 1~2 分钟），获得公开地址 `https://<app-name>.streamlit.app`。
+6. 验收：打开链接 → 「上传评论诊断」页签 → 下载示例 CSV（或直接上传 `examples/sample_reviews.csv`）→ 点击「开始诊断」→ 查看痛点排行与证据、下载诊断报告/整改清单/情感明细。
+
+> 未配置 Secrets 时页面仍可正常打开，上传诊断会跳过 DeepSeek 建议、改用内置整改模板；本地运行时 Key 从项目根目录 `.env` 读取（见上文方式 A）。
+
+### 3. 本地体验
+```bash
+streamlit run app.py
+# 浏览器打开 http://localhost:8501 → 「上传评论诊断」→ 上传 examples/sample_reviews.csv
+```
+示例文件实测（240 条、10 品类）：snownlp 判定负评 122 条（负评率 50.8%）；另在 800 条分层抽样（每品类 80 条）上，snownlp 与公开数据 label 一致率为 80.5%。
+
+## 八、待办（后续迭代）
+- [ ] 在 Streamlit Community Cloud 完成部署，并把公开链接填入实践报告与本 README
 - [ ] 撰写实践报告（PDF，套用群文件封面）并附本仓库链接与 AI 使用说明
+- [ ] 按需扩充痛点词典（如美妆、3C 细分类目）与上传诊断的多品类对比

@@ -1,0 +1,12 @@
+# 本地离线研究流水线完整依赖（清洗 → 情感 → 模型对比 → BERTopic 主题 → 痛点 → 建议报告）
+# 安装：pip install -r requirements-full.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+# 若只需运行 Streamlit 看板与上传评论诊断，安装 requirements.txt 即可
+-r requirements.txt
+
+# 离线图表
+matplotlib>=3.7
+plotly>=5.18
+
+# 主题建模与文本向量化（M1 text2vec 对比 / M3 BERTopic 主题建模，需下载中文 embedding 模型）
+bertopic>=0.16
+sentence-transformers>=2.2
