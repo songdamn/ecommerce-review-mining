@@ -1,0 +1,22 @@
+# 核心数据处理
+pandas>=2.0,<3.0
+numpy>=1.24,<3.0
+
+# 中文分词与情感分析
+jieba>=0.42
+snownlp>=0.12
+
+# 机器学习对比实验 / LDA 基线
+scikit-learn>=1.3
+
+# 主题建模
+bertopic>=0.16
+sentence-transformers>=2.2
+
+# 可视化与看板
+matplotlib>=3.7
+plotly>=5.18
+streamlit>=1.30
+
+# LLM 调用（改进建议模块，可选）
+openai>=1.0
