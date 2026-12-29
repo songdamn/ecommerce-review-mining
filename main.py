@@ -50,7 +50,7 @@ def main():
     else:
         print("已存在 output/topic_compare.csv，跳过（加 --force 重跑）")
 
-    print("\n[7/7] 改进建议（可选）...")
+    print("\n[7/7] 证据化改进建议报告（DeepSeek，可选）...")
     advise.run()
     print("\n全部完成，结果见 output/ 与 figures/。运行 `streamlit run app.py` 查看看板。")
 

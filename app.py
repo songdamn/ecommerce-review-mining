@@ -64,8 +64,20 @@ if tc_file.exists():
     if (fig / "topic_compare.png").exists():
         st.image(str(fig / "topic_compare.png"))
 
-# 5) LLM 改进建议（可选）
+# 5) LLM 证据化改进建议报告（可选）
 sug_file = out / "suggestions.json"
-if sug_file.exists():
-    st.subheader("LLM 改进建议（基于真实痛点）")
-    st.json(json.loads(sug_file.read_text(encoding="utf-8")))
+rep_file = out / "improvement_report.md"
+if sug_file.exists() or rep_file.exists():
+    st.subheader("LLM 证据化改进建议报告")
+    payload = None
+    if sug_file.exists():
+        payload = json.loads(sug_file.read_text(encoding="utf-8"))
+        v = payload.get("validation", {})
+        c1, c2, c3 = st.columns(3)
+        c1.metric("建议条数", len(payload.get("suggestions", [])))
+        c2.metric("引用校验通过", f"{v.get('valid_quotes', 0)}/{v.get('total_quotes', 0)}")
+        c3.metric("引用通过率", f"{v.get('pass_rate', 0):.1%}")
+        with st.expander("查看结构化 JSON"):
+            st.json(payload)
+    if rep_file.exists():
+        st.markdown(rep_file.read_text(encoding="utf-8"))
