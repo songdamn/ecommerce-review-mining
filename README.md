@@ -10,7 +10,8 @@ D:\大数据2实习\
 ├── 需求文档.md                    # 需求文档
 ├── config.py                     # 全局配置（路径/模型/API Key）
 ├── main.py                       # 主入口，一键跑通分析流程
-├── app.py                        # Streamlit 应用（页签1 离线成果看板 / 页签2 上传评论诊断）
+├── app.py                        # Streamlit 应用（页签1 离线成果看板 / 页签2 上传评论诊断，含自定义样式）
+├── .streamlit/config.toml        # 页面主题配色（云端自动读取；secrets.toml 本地配置不提交）
 ├── requirements.txt              # 云端轻量依赖（看板 + 上传诊断，不含 torch/BERTopic）
 ├── requirements-full.txt         # 本地离线流水线完整依赖（含 BERTopic/sentence-transformers）
 ├── examples/sample_reviews.csv   # 示例上传文件（240 条评论，cat + review 两列）
