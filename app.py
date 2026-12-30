@@ -1,8 +1,10 @@
-"""Streamlit 应用：离线研究成果看板 + 上传评论诊断（商家自助，方案 A）。
+"""Streamlit 应用：左侧导航的多页面商家评论诊断与离线研究展示（方案 A）。
 
-- 页签 1「离线研究成果看板」：展示 M1~M4 离线流水线产出的图表与报告；
-- 页签 2「上传评论诊断」：上传评论 CSV/XLSX → 清洗、snownlp 情感、jieba/TF-IDF 痛点 →
-  （可选）DeepSeek 改进建议 → 下载诊断报告与整改清单。不依赖 torch / BERTopic。
+页面：
+- 上传评论诊断：上传评论 CSV/XLSX → 清洗、snownlp 情感、jieba/TF-IDF 痛点 →
+  （可选）DeepSeek 改进建议 → 下载诊断报告与整改清单；不依赖 torch / BERTopic；
+- 数据概览 / 情感模型对比 / 痛点决策分析 / 主题模型对比 / LLM 改进报告：
+  分页面展示离线流水线产出的 M1~M4 结果与图表。
 """
 import html
 import json
@@ -22,73 +24,87 @@ GLOBAL_CSS = """
 
 .stApp { background: radial-gradient(1200px 420px at 50% -180px, #DBEAFE 0%, rgba(219,234,254,0) 70%), var(--bg); }
 header[data-testid="stHeader"] { background: transparent; }
-.block-container { max-width: 1180px; padding-top: 1.6rem; padding-bottom: 3.5rem; }
+.block-container { max-width: 1120px; padding: 1.4rem 2.2rem 3rem 2.2rem; }
 footer { visibility: hidden; }
 
-/* 顶部 Hero */
-.hero { position: relative; overflow: hidden; border-radius: 22px; padding: 32px 36px 30px; margin-bottom: 18px;
-        background: linear-gradient(135deg, #0B1F4B 0%, #173E9E 55%, #2563EB 100%); color: #fff;
-        box-shadow: 0 18px 40px -22px rgba(23, 62, 158, .65); }
-.hero::after { content: ""; position: absolute; right: -70px; top: -90px; width: 280px; height: 280px;
-               border-radius: 50%; background: radial-gradient(circle, rgba(147,197,253,.42), rgba(147,197,253,0) 70%); }
-.hero .badge { display: inline-block; font-size: .76rem; letter-spacing: .08em; padding: 4px 12px;
-               border-radius: 999px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.22);
-               margin-bottom: 14px; }
-.hero h1 { font-size: 2.05rem; font-weight: 800; margin: 0 0 8px; color: #fff; letter-spacing: .01em; line-height: 1.25; }
-.hero p { margin: 0 0 18px; color: rgba(255,255,255,.84); font-size: .96rem; }
-.hero .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.hero .chips span { font-size: .78rem; padding: 5px 11px; border-radius: 999px; background: rgba(255,255,255,.12);
-                    border: 1px solid rgba(255,255,255,.18); color: rgba(255,255,255,.92); }
+/* ============ 左侧导航栏 ============ */
+[data-testid="stSidebar"] { background: linear-gradient(180deg, #081A40 0%, #102C70 55%, #153A94 100%) !important;
+                            border-right: none !important; }
+[data-testid="stSidebar"] > div { background: transparent !important; }
+[data-testid="stSidebar"] [data-testid="stSidebarContent"] { padding: 1.1rem 1rem 1rem; }
+[data-testid="stSidebar"] [data-testid="stSidebarHeader"] { padding-bottom: 0.2rem; }
+[data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"] button,
+[data-testid="stSidebar"] [data-testid="stSidebarCollapsedControl"] button { color: #CBD5E1 !important; }
+[data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"] button:hover { background: rgba(255,255,255,.12) !important; }
+.side-brand { display: flex; align-items: center; gap: 12px; padding: 4px 4px 16px;
+              border-bottom: 1px solid rgba(255,255,255,.12); margin-bottom: 10px; }
+.side-logo { width: 42px; height: 42px; border-radius: 12px; flex: none; display: flex; align-items: center;
+             justify-content: center; font-weight: 800; font-size: 1.15rem; color: #fff;
+             background: linear-gradient(135deg, #60A5FA, #2563EB); box-shadow: 0 8px 18px -8px rgba(37,99,235,.9); }
+.side-name { font-weight: 800; font-size: 1.02rem; color: #fff; letter-spacing: .02em; }
+.side-sub { font-size: .74rem; color: rgba(226,232,240,.66); margin-top: 2px; }
+.nav-label { font-size: .7rem; letter-spacing: .14em; color: rgba(203,213,225,.62);
+             padding: 12px 6px 5px; font-weight: 700; }
+[data-testid="stSidebar"] .stButton { margin: 3px 0 !important; }
+[data-testid="stSidebar"] .stButton > button { width: 100%; justify-content: flex-start !important; text-align: left !important;
+    border-radius: 11px !important; padding: .55rem .85rem !important; min-height: 0 !important;
+    font-weight: 600 !important; font-size: .9rem !important; background: rgba(255,255,255,.05) !important;
+    color: #CBD5E1 !important; border: 1px solid rgba(255,255,255,.06) !important; box-shadow: none !important;
+    transition: background .15s ease, color .15s ease, border-color .15s ease; }
+[data-testid="stSidebar"] .stButton > button:hover { background: rgba(255,255,255,.12) !important;
+    color: #fff !important; border-color: rgba(255,255,255,.18) !important; }
+[data-testid="stSidebar"] .stButton > button[data-testid="stBaseButton-primary"] {
+    background: linear-gradient(135deg, #2563EB, #3B82F6) !important; color: #fff !important;
+    border-color: rgba(255,255,255,.28) !important; box-shadow: 0 8px 18px -10px rgba(37,99,235,.95) !important; }
+[data-testid="stSidebar"] .stButton > button p,
+[data-testid="stSidebar"] .stButton > button span { color: inherit !important; font-weight: 600 !important; font-size: .9rem !important; }
+.side-status { margin-top: 20px; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.06);
+               border: 1px solid rgba(255,255,255,.1); font-size: .78rem; color: #CBD5E1; line-height: 1.95; }
+.side-status .row { display: flex; align-items: center; gap: 8px; }
+.side-status .dot { width: 7px; height: 7px; border-radius: 50%; background: #34D399;
+                    box-shadow: 0 0 0 3px rgba(52,211,153,.18); flex: none; }
+.side-status .dot.off { background: #FBBF24; box-shadow: 0 0 0 3px rgba(251,191,36,.18); }
 
-/* 页签胶囊化（Streamlit 1.65 DOM: role=tablist + data-testid=stTab） */
-.stTabs [role="tablist"] { gap: 6px !important; background: #E8EDF6 !important; padding: 6px !important;
-                           border-radius: 14px !important; width: fit-content !important; border: none !important; }
-.stTabs [data-testid="stTab"] { height: auto !important; padding: 9px 20px !important; border-radius: 10px !important;
-                                background: transparent !important; border: none !important; box-shadow: none !important;
-                                transition: background .15s ease, color .15s ease; }
-.stTabs [data-testid="stTab"] p { font-weight: 600 !important; font-size: .95rem !important; color: #475569 !important; }
-.stTabs [data-testid="stTab"]:hover { background: rgba(255,255,255,.55) !important; }
-.stTabs [data-testid="stTab"][data-selected="true"] { background: #fff !important;
-                                                       box-shadow: 0 2px 8px rgba(15,23,42,.10) !important; }
-.stTabs [data-testid="stTab"][data-selected="true"] p { color: var(--brand) !important; }
-.stTabs .react-aria-SelectionIndicator { display: none !important; }
-.stTabs [role="tablist"]::after { display: none !important; content: none !important; }
-.stTabs [role="tablist"]::before { display: none !important; content: none !important; }
+/* ============ 页面头部 ============ */
+.page-head { position: relative; overflow: hidden; border-radius: 18px; padding: 22px 28px 20px; margin-bottom: 16px;
+             background: linear-gradient(135deg, #0B1F4B 0%, #173E9E 55%, #2563EB 100%); color: #fff;
+             box-shadow: 0 14px 30px -20px rgba(23,62,158,.65); }
+.page-head::after { content: ""; position: absolute; right: -60px; top: -80px; width: 230px; height: 230px;
+                    border-radius: 50%; background: radial-gradient(circle, rgba(147,197,253,.40), rgba(147,197,253,0) 70%); }
+.page-head .eyebrow { font-size: .74rem; letter-spacing: .12em; opacity: .78; margin-bottom: 6px; }
+.page-head h1 { font-size: 1.62rem; margin: 0 0 6px; color: #fff; font-weight: 800; letter-spacing: .01em; line-height: 1.3; }
+.page-head p { margin: 0; font-size: .9rem; color: rgba(255,255,255,.84); max-width: 840px; line-height: 1.65; }
 
-/* 分区标题 */
+/* ============ 分区标题 ============ */
 .section-title { display: flex; align-items: center; gap: 10px; font-size: 1.06rem; font-weight: 700;
                  color: var(--ink); margin: 22px 0 8px; }
 .section-title .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand);
                       box-shadow: 0 0 0 4px rgba(37,99,235,.14); flex: none; }
 .section-sub { color: var(--muted); font-size: .86rem; margin: -2px 0 12px; }
 
-/* 卡片容器（st.container(border=True)） */
+/* ============ 卡片容器与指标 ============ */
 [data-testid="stVerticalBlockBorderWrapper"] { background: #fff; border: 1px solid var(--line) !important;
     border-radius: 16px !important; box-shadow: 0 1px 2px rgba(15,23,42,.04); padding: 1.05rem 1.15rem; }
-
-/* 指标卡 */
 [data-testid="stMetric"] { background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFF 100%); border: 1px solid var(--line);
     border-radius: 16px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
 [data-testid="stMetricLabel"] p { color: #64748B !important; font-size: .82rem !important; font-weight: 600; }
 [data-testid="stMetricValue"] { color: var(--ink) !important; font-weight: 800 !important; }
 
-/* 按钮 */
+/* ============ 按钮 ============ */
 .stButton > button { border-radius: 12px; font-weight: 600; padding: .55rem 1.4rem; }
 .stDownloadButton > button { border-radius: 12px; font-weight: 600; background: #fff; border: 1px solid #CBD5E1; }
 .stDownloadButton > button:hover { border-color: var(--brand); color: var(--brand); background: #F8FAFF; }
 
-/* 上传框 */
+/* ============ 上传框、折叠面板、提示条 ============ */
 [data-testid="stFileUploaderDropzone"] { border: 1.5px dashed #B6C2D9 !important; border-radius: 14px !important;
     background: #F8FAFC !important; padding: 1.1rem 1rem !important; }
 [data-testid="stFileUploaderDropzone"]:hover { border-color: var(--brand) !important; background: #F0F6FF !important; }
-
-/* 折叠面板与提示条 */
 [data-testid="stExpander"] details { border: 1px solid var(--line) !important; border-radius: 12px !important; background: #fff; }
 [data-testid="stExpander"] summary { font-weight: 600; color: #334155; }
 [data-testid="stAlert"] { border-radius: 12px; border: 1px solid var(--line); }
 [data-baseweb="select"] > div { border-radius: 10px !important; }
 
-/* 胶囊标签、优先级徽章、证据卡 */
+/* ============ 自定义小组件 ============ */
 .pill { display: inline-block; padding: 3px 10px; margin: 3px 5px 3px 0; border-radius: 999px; font-size: .8rem;
         background: #EEF4FF; color: #1D4ED8; border: 1px solid #DBEAFE; }
 .prio { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .76rem; font-weight: 700; }
@@ -105,31 +121,51 @@ footer { visibility: hidden; }
              border-radius: 999px; padding: 4px 12px; }
 .evidence-item { background: #F8FAFC; border-left: 3px solid #93C5FD; border-radius: 0 10px 10px 0;
                  padding: 8px 12px; margin: 6px 0; font-size: .88rem; color: #334155; }
+.kw-preview { color: #475569; font-size: .86rem; line-height: 1.9; }
+.step-card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; height: 100%;
+             box-shadow: 0 1px 2px rgba(15,23,42,.04); }
+.step-num { width: 34px; height: 34px; border-radius: 10px; background: #EEF4FF; color: #1D4ED8; font-weight: 800;
+            display: flex; align-items: center; justify-content: center; font-size: .86rem; margin-bottom: 10px; }
+.step-title { font-weight: 700; color: var(--ink); font-size: .98rem; margin-bottom: 6px; }
+.step-desc { color: #64748B; font-size: .85rem; line-height: 1.7; }
 
-/* 小屏适配 */
-@media (max-width: 768px) {
+/* ============ 小屏适配 ============ */
+@media (max-width: 900px) {
   .block-container { padding-left: 1rem !important; padding-right: 1rem !important; padding-top: 1rem !important; }
-  .hero { padding: 22px 20px !important; border-radius: 18px !important; }
-  .hero h1 { font-size: 1.5rem !important; }
-  .stTabs [data-testid="stTab"] { padding: 8px 12px !important; }
-  .stTabs [data-testid="stTab"] p { font-size: .86rem !important; }
+  .page-head { padding: 18px 20px !important; }
+  .page-head h1 { font-size: 1.35rem !important; }
 }
 </style>
 """
 
-HERO_HTML = """
-<div class="hero">
-  <div class="badge">大数据应用综合实习 II · 项目成果</div>
-  <h1>电商评论挖掘与商家诊断系统</h1>
-  <p>离线研究（情感 / 主题 / 痛点 / LLM 证据化建议） + 在线商家自助诊断（上传评论 → 诊断报告与整改清单）</p>
-  <div class="chips">
-    <span>snownlp 情感判定</span>
-    <span>jieba + TF-IDF 痛点提取</span>
-    <span>DeepSeek 证据化建议</span>
-    <span>诊断报告与整改清单下载</span>
+SIDE_BRAND = """
+<div class="side-brand">
+  <div class="side-logo">评</div>
+  <div>
+    <div class="side-name">评论诊断工作台</div>
+    <div class="side-sub">电商评论挖掘与商家诊断</div>
   </div>
 </div>
 """
+
+OFFLINE_NAV = [
+    ("overview", "数据概览"),
+    ("sentiment", "情感模型对比"),
+    ("pain", "痛点决策分析"),
+    ("topic", "主题模型对比"),
+    ("report", "LLM 改进报告"),
+]
+
+
+# ---------------------------------------------------------------------------
+# 通用工具
+# ---------------------------------------------------------------------------
+def _page_head(eyebrow, title, desc):
+    st.markdown(
+        f'<div class="page-head"><div class="eyebrow">{eyebrow}</div>'
+        f'<h1>{title}</h1><p>{desc}</p></div>',
+        unsafe_allow_html=True,
+    )
 
 
 def _section(title, sub=""):
@@ -149,103 +185,78 @@ def _secret(key, default=""):
         return default
 
 
+def _llm_config():
+    key = _secret("LLM_API_KEY") or config.LLM_API_KEY
+    base_url = _secret("LLM_BASE_URL") or config.LLM_BASE_URL
+    model = _secret("LLM_MODEL") or config.LLM_MODEL
+    if _secret("LLM_API_KEY"):
+        src = "Streamlit Secrets"
+    elif config.LLM_API_KEY:
+        src = "本地 .env"
+    else:
+        src = ""
+    return key, base_url, model, src
+
+
 @st.cache_data(show_spinner=False)
 def _read_table(file_bytes, file_name):
     return read_uploaded_file(file_bytes, file_name)
 
 
-# ---------------------------------------------------------------------------
-# 页签 1：离线研究成果看板
-# ---------------------------------------------------------------------------
-def render_dashboard():
-    out = config.OUTPUT_DIR
-    fig = config.FIG_DIR
-    if not config.DATA_CLEANED.exists():
-        st.warning("请先在本机运行 `python main.py` 生成离线分析结果；上传评论诊断不受影响。")
-        return
-
-    # 1) 情感评估与模型对比
-    sent_file = out / "sentiment_result.csv"
-    if sent_file.exists():
-        s = pd.read_csv(sent_file, encoding="utf-8-sig")
-        c1, c2, c3 = st.columns(3)
-        c1.metric("评估样本数", f"{len(s):,}")
-        c2.metric("负评占比", f"{(s['label'] == config.NEG_LABEL).mean():.1%}")
-        c3.metric("snownlp 准确率", f"{s['pred_correct'].mean():.2%}")
-
-    cmp_file = out / "model_compare.csv"
-    if cmp_file.exists():
-        _section("情感模型对比实验", "5000 条评估集、5 折交叉验证：snownlp / TF-IDF+LR / text2vec+LR")
-        with st.container(border=True):
-            st.dataframe(pd.read_csv(cmp_file, encoding="utf-8-sig"), width="stretch", hide_index=True)
-        if (fig / "model_compare.png").exists():
-            st.image(str(fig / "model_compare.png"))
-
-    # 2) 品类负评率
-    cat_file = out / "cat_stat.csv"
-    if cat_file.exists():
-        _section("各品类负评率")
-        c = pd.read_csv(cat_file, encoding="utf-8-sig").sort_values("neg_rate", ascending=False)
-        with st.container(border=True):
-            st.bar_chart(c.set_index("cat")["neg_rate"])
-
-    # 3) 痛点决策（v2）
-    pain_file = out / "pain_points_v2.csv"
-    if pain_file.exists():
-        _section("高频痛点 TOP-N", "多维影响分 = 负评量 × 负面强度 × 品类权重；可改进性为人工评分")
-        p = pd.read_csv(pain_file, encoding="utf-8-sig")
-        show_cols = [c for c in ["rank", "topic", "keywords", "neg_cnt", "neg_strength",
-                                 "cat_cov", "impact", "actionability", "quadrant"] if c in p.columns]
-        with st.container(border=True):
-            st.dataframe(p[show_cols], width="stretch", hide_index=True)
-        col1, col2 = st.columns(2)
-        if (fig / "decision_matrix.png").exists():
-            col1.image(str(fig / "decision_matrix.png"), caption="痛点改进决策矩阵")
-        if (fig / "cat_topic_heatmap.png").exists():
-            col2.image(str(fig / "cat_topic_heatmap.png"), caption="品类 × 痛点主题分布")
-        with st.expander("查看代表性差评证据"):
-            for _, r in p.iterrows():
-                st.markdown(f"**主题{r['topic']}｜{r.get('keywords', '')}**")
-                for ev in str(r.get("evidence", "")).split(" || "):
-                    if ev:
-                        st.write("- " + ev)
-
-    # 4) 主题模型对比
-    tc_file = out / "topic_compare.csv"
-    if tc_file.exists():
-        _section("主题模型对比", "BERTopic vs LDA：主题多样性、UMass 一致性、未归类比例")
-        with st.container(border=True):
-            st.dataframe(pd.read_csv(tc_file, encoding="utf-8-sig"), width="stretch", hide_index=True)
-        if (fig / "topic_compare.png").exists():
-            st.image(str(fig / "topic_compare.png"))
-
-    # 5) LLM 证据化改进建议报告（可选）
-    sug_file = out / "suggestions.json"
-    rep_file = out / "improvement_report.md"
-    if sug_file.exists() or rep_file.exists():
-        _section("LLM 证据化改进建议报告", "DeepSeek 生成建议，程序逐字校验引用是否来自真实差评证据")
-        if sug_file.exists():
-            payload = json.loads(sug_file.read_text(encoding="utf-8"))
-            v = payload.get("validation", {})
-            c1, c2, c3 = st.columns(3)
-            c1.metric("建议条数", len(payload.get("suggestions", [])))
-            c2.metric("引用校验通过", f"{v.get('valid_quotes', 0)}/{v.get('total_quotes', 0)}")
-            c3.metric("引用通过率", f"{v.get('pass_rate', 0):.1%}")
-            with st.expander("查看结构化 JSON"):
-                st.json(payload)
-        if rep_file.exists():
-            with st.container(border=True):
-                st.markdown(rep_file.read_text(encoding="utf-8"))
+def _goto(page_key):
+    st.session_state["nav_page"] = page_key
+    st.rerun()
 
 
 # ---------------------------------------------------------------------------
-# 页签 2：上传评论诊断（商家自助）
+# 左侧导航栏
 # ---------------------------------------------------------------------------
-def render_diagnosis_ui():
-    _section(
-        "上传评论，生成诊断报告",
-        "支持 CSV / XLSX；系统自动完成清洗、情感判定、痛点维度分析与（可选）DeepSeek 改进建议。"
-        "上传数据仅在本次会话内存中处理，不写入服务器磁盘。",
+def _nav_btn(key, label):
+    active = st.session_state.get("nav_page", "diagnose") == key
+    if st.button(label, key=f"nav_{key}", type="primary" if active else "secondary", width="stretch"):
+        if not active:
+            _goto(key)
+
+
+def render_sidebar():
+    if "nav_page" not in st.session_state:
+        st.session_state["nav_page"] = "diagnose"
+    api_key, _, _, key_src = _llm_config()
+    has_offline = config.DATA_CLEANED.exists()
+
+    with st.sidebar:
+        st.markdown(SIDE_BRAND, unsafe_allow_html=True)
+
+        st.markdown('<div class="nav-label">在线诊断</div>', unsafe_allow_html=True)
+        _nav_btn("diagnose", "上传评论诊断")
+
+        st.markdown('<div class="nav-label">离线研究成果</div>', unsafe_allow_html=True)
+        for key, label in OFFLINE_NAV:
+            _nav_btn(key, label)
+
+        off_cls = "" if has_offline else " off"
+        off_text = "离线研究结果已生成" if has_offline else "离线研究结果未生成"
+        llm_cls = "" if api_key else " off"
+        llm_text = f"DeepSeek 已连接（{key_src}）" if api_key else "DeepSeek 未配置（用规则模板）"
+        st.markdown(
+            f'<div class="side-status">'
+            f'<div class="row"><span class="dot{off_cls}"></span>{off_text}</div>'
+            f'<div class="row"><span class="dot{llm_cls}"></span>{llm_text}</div>'
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+    return st.session_state["nav_page"]
+
+
+# ---------------------------------------------------------------------------
+# 页面 1：上传评论诊断（商家自助）
+# ---------------------------------------------------------------------------
+def page_diagnose():
+    _page_head(
+        "在线诊断",
+        "上传评论诊断",
+        "上传评论 CSV / Excel，自动完成清洗、情感判定、痛点维度分析，并可调用 DeepSeek 基于真实差评证据生成改进建议；"
+        "结果可下载诊断报告、整改清单与情感明细。上传数据仅在本次会话内存中处理。",
     )
 
     sample_path = config.BASE_DIR / "examples" / "sample_reviews.csv"
@@ -279,6 +290,9 @@ def render_diagnosis_ui():
 
     if uploaded is None:
         st.info("请上传评论文件，或先点击右侧“下载示例评论 CSV”体验。")
+        saved = st.session_state.get("diag")
+        if saved:
+            render_diagnosis_result(saved["result"])
         return
 
     try:
@@ -311,15 +325,7 @@ def render_diagnosis_ui():
         with st.expander("数据预览（前 10 行）"):
             st.dataframe(df.head(10), width="stretch", hide_index=True)
 
-    api_key = _secret("LLM_API_KEY") or config.LLM_API_KEY
-    base_url = _secret("LLM_BASE_URL") or config.LLM_BASE_URL
-    model = _secret("LLM_MODEL") or config.LLM_MODEL
-    if _secret("LLM_API_KEY"):
-        key_src = "Streamlit Secrets"
-    elif config.LLM_API_KEY:
-        key_src = "本地 .env"
-    else:
-        key_src = ""
+    api_key, base_url, model, key_src = _llm_config()
 
     with st.container(border=True):
         use_llm = st.checkbox(
@@ -526,14 +532,248 @@ def render_diagnosis_result(res):
         st.markdown(res["report_md"])
 
 
+# ---------------------------------------------------------------------------
+# 页面 2：数据概览
+# ---------------------------------------------------------------------------
+def page_overview():
+    _page_head(
+        "离线研究成果 · 总览",
+        "数据概览",
+        "公开数据集上的离线研究成果一屏总览；想看哪一部分，直接从左侧导航进入对应页面，或先体验在线上传评论诊断。",
+    )
+
+    total = n_cats = 0
+    best_scheme, best_acc = "—", None
+    if config.DATA_CLEANED.exists():
+        cleaned = pd.read_csv(config.DATA_CLEANED, encoding="utf-8-sig", usecols=["cat"])
+        total, n_cats = len(cleaned), int(cleaned["cat"].nunique())
+    cmp_file = config.OUTPUT_DIR / "model_compare.csv"
+    if cmp_file.exists():
+        mc = pd.read_csv(cmp_file, encoding="utf-8-sig")
+        if not mc.empty and "accuracy" in mc.columns:
+            best = mc.loc[mc["accuracy"].idxmax()]
+            best_scheme, best_acc = str(best.get("scheme", "")), float(best["accuracy"])
+    pass_rate, valid_q, total_q = None, 0, 0
+    sug_file = config.OUTPUT_DIR / "suggestions.json"
+    if sug_file.exists():
+        payload = json.loads(sug_file.read_text(encoding="utf-8"))
+        v = payload.get("validation", {})
+        pass_rate = v.get("pass_rate")
+        valid_q, total_q = v.get("valid_quotes", 0), v.get("total_quotes", 0)
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("清洗后评论量", f"{total:,}" if total else "—")
+    c2.metric("覆盖品类", f"{n_cats} 个" if n_cats else "—")
+    c3.metric("最佳情感模型准确率", f"{best_acc:.2%}" if best_acc is not None else "—")
+    c4.metric("LLM 引用校验通过率", f"{pass_rate:.1%}" if pass_rate is not None else "—")
+    if best_scheme or total_q:
+        st.caption(f"最佳情感模型：{best_scheme}　｜　LLM 引用校验：{valid_q}/{total_q} 通过")
+
+    left, right = st.columns([1.05, 1], gap="large")
+    with left:
+        with st.container(border=True):
+            st.markdown("#### 在线商家评论诊断")
+            st.write(
+                "上传自己的评论 CSV / Excel，自动完成清洗、snownlp 情感判定、痛点维度分析和 "
+                "DeepSeek 证据化改进建议，并下载诊断报告与整改清单。"
+            )
+            st.markdown(
+                '<div class="kw-preview">支持 CSV / XLSX　·　自动识别列名　·　单次最多 5000 条　·　数据仅内存处理</div>',
+                unsafe_allow_html=True,
+            )
+            if st.button("进入上传评论诊断", type="primary", key="goto_diag"):
+                _goto("diagnose")
+    with right:
+        with st.container(border=True):
+            st.markdown("#### 离线研究流水线")
+            st.write(
+                "基于公开中文电商评论数据集（62,774 条）完成全链路研究，产出模型对比、主题建模、痛点决策与证据化报告。"
+            )
+            st.markdown(
+                '<div class="kw-preview">M1 情感模型对比　·　M2 痛点决策 v2　·　M3 BERTopic vs LDA　·　M4 DeepSeek 证据化报告</div>',
+                unsafe_allow_html=True,
+            )
+            if st.button("查看情感模型对比", key="goto_sent"):
+                _goto("sentiment")
+
+    _section("三步完成一次评论诊断")
+    step_cols = st.columns(3, gap="large")
+    steps = [
+        ("01", "上传评论文件", "支持 CSV / XLSX 并自动识别列名，可选品类列与情感标签列；也可以先下载示例文件体验。"),
+        ("02", "自动诊断", "清洗去重 → snownlp 情感判定 → 痛点维度与影响分 → DeepSeek 基于真实差评证据生成建议。"),
+        ("03", "下载与整改", "下载 Markdown 诊断报告、CSV 整改清单与逐条情感明细，用于跟踪整改前后变化。"),
+    ]
+    for col, (num, title, desc) in zip(step_cols, steps):
+        with col:
+            st.markdown(
+                f'<div class="step-card"><div class="step-num">{num}</div>'
+                f'<div class="step-title">{title}</div><div class="step-desc">{desc}</div></div>',
+                unsafe_allow_html=True,
+            )
+
+
+# ---------------------------------------------------------------------------
+# 页面 3：情感模型对比（M1）
+# ---------------------------------------------------------------------------
+def page_sentiment():
+    _page_head(
+        "离线研究成果 · M1",
+        "情感模型对比",
+        "在 5000 条带人工标签的评估集上比较 snownlp、TF-IDF+LR 与 text2vec+LR 三种情感方案的 5 折交叉验证表现。",
+    )
+    out, fig = config.OUTPUT_DIR, config.FIG_DIR
+
+    sent_file = out / "sentiment_result.csv"
+    if sent_file.exists():
+        s = pd.read_csv(sent_file, encoding="utf-8-sig")
+        c1, c2, c3 = st.columns(3)
+        c1.metric("评估样本数", f"{len(s):,}")
+        c2.metric("负评占比", f"{(s['label'] == config.NEG_LABEL).mean():.1%}")
+        c3.metric("snownlp 准确率", f"{s['pred_correct'].mean():.2%}")
+
+    cmp_file = out / "model_compare.csv"
+    if cmp_file.exists():
+        _section("情感模型对比实验", "公开数据集评估集、5 折交叉验证")
+        with st.container(border=True):
+            st.dataframe(pd.read_csv(cmp_file, encoding="utf-8-sig"), width="stretch", hide_index=True)
+        if (fig / "model_compare.png").exists():
+            st.image(str(fig / "model_compare.png"))
+    else:
+        st.info("未找到模型对比结果，请先运行 `python main.py`。")
+
+    cat_file = out / "cat_stat.csv"
+    if cat_file.exists():
+        _section("各品类负评率")
+        c = pd.read_csv(cat_file, encoding="utf-8-sig").sort_values("neg_rate", ascending=False)
+        with st.container(border=True):
+            st.bar_chart(c.set_index("cat")["neg_rate"], height=300)
+
+
+# ---------------------------------------------------------------------------
+# 页面 4：痛点决策分析（M2）
+# ---------------------------------------------------------------------------
+def page_pain():
+    _page_head(
+        "离线研究成果 · M2",
+        "痛点决策分析",
+        "将 BERTopic 主题与多维影响分结合：影响分 = 负评量 × 负面强度 × 品类权重，并用可改进性评分构建 2×2 改进决策矩阵。",
+    )
+    out, fig = config.OUTPUT_DIR, config.FIG_DIR
+
+    pain_file = out / "pain_points_v2.csv"
+    if not pain_file.exists():
+        st.info("未找到痛点决策结果，请先运行 `python main.py`。")
+        return
+    p = pd.read_csv(pain_file, encoding="utf-8-sig")
+
+    _section("高频痛点 TOP-N", "影响分越高代表负评越多、情绪越负面、波及品类越广")
+    show_cols = [c for c in ["rank", "topic", "keywords", "neg_cnt", "neg_strength",
+                             "cat_cov", "impact", "actionability", "quadrant"] if c in p.columns]
+    display = p[show_cols].rename(columns={
+        "rank": "排名", "topic": "主题", "keywords": "关键词", "neg_cnt": "负评数",
+        "neg_strength": "负面强度", "cat_cov": "覆盖品类", "impact": "影响分",
+        "actionability": "可改进性", "quadrant": "建议象限",
+    })
+    with st.container(border=True):
+        st.dataframe(display, width="stretch", hide_index=True)
+
+    col1, col2 = st.columns(2, gap="large")
+    if (fig / "decision_matrix.png").exists():
+        with col1:
+            with st.container(border=True):
+                st.image(str(fig / "decision_matrix.png"), caption="痛点改进决策矩阵")
+    if (fig / "cat_topic_heatmap.png").exists():
+        with col2:
+            with st.container(border=True):
+                st.image(str(fig / "cat_topic_heatmap.png"), caption="品类 × 痛点主题分布")
+
+    with st.expander("查看代表性差评证据"):
+        for _, r in p.iterrows():
+            st.markdown(f"**主题{r['topic']}｜{r.get('keywords', '')}**")
+            for ev in str(r.get("evidence", "")).split(" || "):
+                if ev:
+                    st.write("- " + ev)
+
+
+# ---------------------------------------------------------------------------
+# 页面 5：主题模型对比（M3）
+# ---------------------------------------------------------------------------
+def page_topic():
+    _page_head(
+        "离线研究成果 · M3",
+        "主题模型对比",
+        "对比 BERTopic 与 LDA 两种主题建模方案的主题多样性、UMass 一致性以及未归类/低置信比例，说明系统选择 BERTopic 的依据。",
+    )
+    out, fig = config.OUTPUT_DIR, config.FIG_DIR
+
+    tc_file = out / "topic_compare.csv"
+    if tc_file.exists():
+        _section("BERTopic vs LDA 指标对比")
+        with st.container(border=True):
+            st.dataframe(pd.read_csv(tc_file, encoding="utf-8-sig"), width="stretch", hide_index=True)
+        if (fig / "topic_compare.png").exists():
+            st.image(str(fig / "topic_compare.png"))
+    else:
+        st.info("未找到主题模型对比结果，请先运行 `python main.py`。")
+
+    kw_file = out / "topic_keywords.csv"
+    if kw_file.exists():
+        _section("BERTopic 主题关键词", "主题 -1 为未归类离群评论；其余为主题编号及对应关键词")
+        with st.container(border=True):
+            st.dataframe(
+                pd.read_csv(kw_file, encoding="utf-8-sig").rename(columns={"topic": "主题", "keywords": "关键词"}),
+                width="stretch",
+                hide_index=True,
+            )
+
+
+# ---------------------------------------------------------------------------
+# 页面 6：LLM 改进报告（M4）
+# ---------------------------------------------------------------------------
+def page_report():
+    _page_head(
+        "离线研究成果 · M4",
+        "LLM 改进报告",
+        "将 TOP8 痛点及真实差评证据交给 DeepSeek 生成结构化建议，再由程序校验引用是否逐字出自真实证据，未通过则剔除。",
+    )
+    out = config.OUTPUT_DIR
+    sug_file = out / "suggestions.json"
+    rep_file = out / "improvement_report.md"
+
+    if not sug_file.exists() and not rep_file.exists():
+        st.info("未找到 LLM 改进报告，请在 `.env` 或环境变量配置 `LLM_API_KEY` 后运行 `python src/advise.py`。")
+        return
+
+    if sug_file.exists():
+        payload = json.loads(sug_file.read_text(encoding="utf-8"))
+        v = payload.get("validation", {})
+        c1, c2, c3 = st.columns(3)
+        c1.metric("建议条数", len(payload.get("suggestions", [])))
+        c2.metric("引用校验通过", f"{v.get('valid_quotes', 0)}/{v.get('total_quotes', 0)}")
+        c3.metric("引用通过率", f"{v.get('pass_rate', 0):.1%}")
+        with st.expander("查看结构化 JSON"):
+            st.json(payload)
+
+    if rep_file.exists():
+        _section("证据化改进建议报告")
+        with st.container(border=True):
+            st.markdown(rep_file.read_text(encoding="utf-8"))
+
+
+PAGES = {
+    "diagnose": page_diagnose,
+    "overview": page_overview,
+    "sentiment": page_sentiment,
+    "pain": page_pain,
+    "topic": page_topic,
+    "report": page_report,
+}
+
+
 def main():
     st.markdown(GLOBAL_CSS, unsafe_allow_html=True)
-    st.markdown(HERO_HTML, unsafe_allow_html=True)
-    tab_dash, tab_diag = st.tabs(["离线研究成果看板", "上传评论诊断（商家自助）"])
-    with tab_dash:
-        render_dashboard()
-    with tab_diag:
-        render_diagnosis_ui()
+    page = render_sidebar()
+    PAGES.get(page, page_diagnose)()
 
 
 main()
